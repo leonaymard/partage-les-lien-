@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mur de vidéos</title>
+<style>
+:root{--bg:#f3efff;--card:#fff;--text:#1d1b2e;--muted:#5d5a73;--line:#d9d3f5;--accent:#6a4cff;--err:#c62839}
+@media (prefers-color-scheme:dark){:root{--bg:#14121f;--card:#201d33;--text:#f4f1ff;--muted:#b2aed0;--line:#3a3560;--accent:#9b87ff;--err:#ff7b88}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.5}
+main{max-width:900px;margin:0 auto;padding:1.5rem 1rem 3rem}
+h1{font-size:clamp(1.8rem,6vw,2.6rem);margin:0 0 .3rem;font-weight:900}
+.sub{color:var(--muted);margin:0 0 1.5rem}
+form{background:var(--card);border:2px solid var(--line);border-radius:12px;padding:1rem;display:grid;gap:.7rem;margin-bottom:1.5rem}
+label{font-weight:600;font-size:.95rem}
+input{width:100%;padding:.65rem;border:2px solid var(--line);border-radius:8px;font-size:1rem;background:var(--bg);color:var(--text)}
+input:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button{padding:.8rem;font-size:1.05rem;font-weight:800;border:0;border-radius:10px;background:var(--accent);color:#fff;cursor:pointer}
+#info{font-weight:600;min-height:1.5em}
+#info.err{color:var(--err)}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:1rem}
+.v{background:var(--card);border:2px solid var(--line);border-radius:12px;overflow:hidden}
+.v iframe{width:100%;aspect-ratio:16/9;border:0;display:block}
+.v div{padding:.7rem .9rem}
+.v h2{font-size:1rem;margin:0}
+.v p{margin:.2rem 0 0;color:var(--muted);font-size:.85rem}
+#setup{display:none;background:var(--card);border:2px solid var(--err);border-radius:12px;padding:1rem;margin-bottom:1.5rem}
+</style>
+</head>
+<body>
+<main>
+  <h1>Mur de vidéos</h1>
+  <p class="sub">Colle un lien YouTube : ta vidéo apparaît pour tous les visiteurs.</p>
+
+  <div id="setup">La plateforme n’est pas encore connectée à Firebase. Ouvre <code>index.html</code> et remplace les valeurs « COLLE_ICI » dans <code>firebaseConfig</code>.</div>
+
+  <form id="form">
+    <div><label for="titre">Titre de la vidéo</label><input id="titre" maxlength="80" required></div>
+    <div><label for="lien">Lien YouTube</label><input id="lien" placeholder="https://www.youtube.com/watch?v=..." required></div>
+    <div><label for="pseudo">Ton pseudo (facultatif)</label><input id="pseudo" maxlength="30"></div>
+    <button type="submit">Ajouter la vidéo</button>
+    <div id="info" role="status" aria-live="polite"></div>
+  </form>
+
+  <div id="grid"></div>
+</main>
+
+<script type="module">
+var firebaseConfig = {
+  apiKey: "AIzaSyAJT0NXGBTHCwjds4ULOSWOBvR9z6LDKsQ",
+  authDomain: "partage-les-lien.firebaseapp.com",
+  projectId: "partage-les-lien",
+  storageBucket: "partage-les-lien.firebasestorage.app",
+  messagingSenderId: "1057477926855",
+  appId: "1:1057477926855:web:e5444f0d13c7ffd3fb03e2"
+};
+
+var info = document.getElementById("info");
+var grid = document.getElementById("grid");
+var form = document.getElementById("form");
+
+function message(texte, erreur) {
+  info.textContent = texte;
+  info.className = erreur ? "err" : "";
+}
+
+function extraireId(lien) {
+  var m = lien.trim().match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/))([A-Za-z0-9_-]{11})/);
+  return m ? m[1] : null;
+}
+
+function afficher(docs) {
+  grid.textContent = "";
+  if (docs.length === 0) {
+    var vide = document.createElement("p");
+    vide.className = "sub";
+    vide.textContent = "Aucune vidéo pour l’instant. Sois le premier à en ajouter !";
+    grid.appendChild(vide);
+    return;
+  }
+  docs.forEach(function (d) {
+    var data = d.data();
+    if (!/^[A-Za-z0-9_-]{11}$/.test(data.videoId || "")) return;
+    var carte = document.createElement("div");
+    carte.className = "v";
+    var cadre = document.createElement("iframe");
+    cadre.src = "https://www.youtube-nocookie.com/embed/" + data.videoId;
+    cadre.title = String(data.titre || "Vidéo");
+    cadre.loading = "lazy";
+    cadre.allow = "accelerometer; encrypted-media; gyroscope; picture-in-picture";
+    cadre.allowFullscreen = true;
+    var texte = document.createElement("div");
+    var h = document.createElement("h2");
+    h.textContent = String(data.titre || "");
+    var p = document.createElement("p");
+    p.textContent = "Par " + (data.pseudo ? String(data.pseudo) : "anonyme");
+    texte.appendChild(h);
+    texte.appendChild(p);
+    carte.appendChild(cadre);
+    carte.appendChild(texte);
+    grid.appendChild(carte);
+  });
+}
+
+if (firebaseConfig.apiKey === "COLLE_ICI") {
+  document.getElementById("setup").style.display = "block";
+} else {
+  try {
+    var app = await import("https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js");
+    var fs = await import("https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js");
+    var db = fs.getFirestore(app.initializeApp(firebaseConfig));
+    var videos = fs.collection(db, "videos");
+
+    fs.onSnapshot(
+      fs.query(videos, fs.orderBy("date", "desc"), fs.limit(60)),
+      function (snap) { afficher(snap.docs); },
+      function () { message("Impossible de charger les vidéos.", true); }
+    );
+
+    form.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      var titre = document.getElementById("titre").value.trim();
+      var id = extraireId(document.getElementById("lien").value);
+      var pseudo = document.getElementById("pseudo").value.trim();
+      if (!titre) { message("Écris un titre.", true); return; }
+      if (!id) { message("Ce lien n’est pas un lien YouTube valide.", true); return; }
+      var dernier = 0;
+      try { dernier = Number(localStorage.getItem("derniereVideo") || 0); } catch (err) {}
+      if (Date.now() - dernier < 30000) { message("Attends 30 secondes avant d’ajouter une autre vidéo.", true); return; }
+      try {
+        await fs.addDoc(videos, { titre: titre, videoId: id, pseudo: pseudo, date: fs.serverTimestamp() });
+        try { localStorage.setItem("derniereVideo", String(Date.now())); } catch (err) {}
+        form.reset();
+        message("Vidéo ajoutée !", false);
+      } catch (err) {
+        message("L’ajout a échoué. Réessaie dans un moment.", true);
+      }
+    });
+  } catch (err) {
+    message("Impossible de se connecter à Firebase.", true);
+  }
+}
+</script>
+</body>
+</html>
